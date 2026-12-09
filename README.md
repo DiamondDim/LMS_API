@@ -8,6 +8,8 @@
 - Python 3.13
 - Django 6.1.3
 - Django REST Framework 3.18.3
+- djangorestframework-simplejwt 5.5.1 (JWT-авторизация)
+- django-filter (фильтрация и сортировка)
 - Pillow 13.0.0 (для работы с изображениями)
 - Poetry (управление зависимостями)
 
@@ -34,7 +36,12 @@ python manage.py migrate
 ```bash
 python manage.py createsuperuser
 ```
-### 6. Запуск сервера
+### 6. Загрузка тестовых данных (фикстуры)
+```bash
+python manage.py loaddata users/fixtures/groups.json
+python manage.py loaddata users/fixtures/payments.json
+```
+### 7. Запуск сервера
 ```bash
 python manage.py runserver
 ```
@@ -43,18 +50,47 @@ python manage.py runserver
 ## 📊 Структура проекта
 ```bash
 lms_project/
-├── config/          # Настройки проекта
-├── lms/             # Приложение курсов и уроков
-│   ├── models.py    # Модели Course и Lesson
-│   ├── serializers.py
-│   ├── views.py     # ViewSet для курсов, Generic для уроков
-│   └── urls.py
-├── users/           # Приложение пользователей
-│   ├── models.py    # Кастомная модель User (email вместо username)
-│   ├── serializers.py
-│   ├── views.py     # Профиль пользователя
-│   └── urls.py
-└── manage.py
+├── config/                  # Настройки Django проекта
+│   ├── __init__.py
+│   ├── asgi.py              # ASGI конфигурация
+│   ├── settings.py          # Настройки проекта (BASE_DIR, DATABASES, REST_FRAMEWORK, SIMPLE_JWT, AUTH_USER_MODEL)
+│   ├── urls.py              # Главный URL-роутер (admin, API, JWT-токены)
+│   └── wsgi.py              # WSGI конфигурация
+├── lms/                     # Приложение курсов и уроков
+│   ├── __init__.py
+│   ├── admin.py             # Админка Course, Lesson
+│   ├── apps.py              # LmsConfig
+│   ├── migrations/
+│   │   ├── __init__.py
+│   │   ├── 0001_initial.py  # Создание моделей Course, Lesson (без поля owner)
+│   │   ├── 0002_alter_course_preview_alter_lesson_preview.py  # preview -> blank=True, null=True
+│   │   └── 0003_course_owner_lesson_owner.py  # Добавление поля owner в Course и Lesson
+│   ├── models.py            # Модели Course, Lesson (с полем owner FK -> User)
+│   ├── serializers.py       # CourseSerializer (lessons_count, lessons), LessonSerializer
+│   ├── tests.py             # Тесты курсов и уроков (CRUD, права владельца и модератора)
+│   ├── urls.py              # Маршруты курсов (ViewSet) и уроков (Generic Views)
+│   └── views.py             # CourseViewSet, LessonListCreateAPIView, LessonRetrieveUpdateDestroyAPIView
+├── users/                   # Приложение пользователей и платежей
+│   ├── __init__.py
+│   ├── admin.py             # Админка User (CustomUserAdmin)
+│   ├── apps.py              # UsersConfig
+│   ├── migrations/
+│   │   ├── __init__.py
+│   │   ├── 0001_initial.py  # Создание модели User (email вместо username)
+│   │   └── 0002_payment.py  # Создание модели Payment
+│   ├── models.py            # Модели User (CustomUserManager, email=USERNAME_FIELD), Payment
+│   ├── serializers.py       # UserSerializer, UserPublicSerializer, UserRegistrationSerializer, PaymentSerializer
+│   ├── tests.py             # Тесты регистрации, CRUD пользователей, профиля, платежей
+│   ├── urls.py              # Маршруты регистрации, пользователей, профиля, платежей
+│   ├── views.py             # UserRegistrationView, UserViewSet, UserProfileRetrieveUpdateAPIView, PaymentListAPIView
+│   ├── permissions.py       # IsModerator, IsOwner, IsOwnerOrModerator
+│   └── fixtures/
+│       ├── groups.json      # Фикстура группы модераторов (группа "moderators")
+│       └── payments.json    # Фикстура примеров платежей
+├── manage.py                # Точка входа Django
+├── pyproject.toml           # Конфигурация Poetry (зависимости: Django, DRF, Pillow, simplejwt, django-filter)
+├── README.md                # Документация проекта (описание, стек, эндпоинты, запуск)
+└── .gitignore               # Исключения для Git (__pycache__, .env, venv, media, staticfiles, *.sqlite3)
 ```
 ## 🔌 API Эндпоинты
 ###  Курсы (ViewSet)
@@ -89,13 +125,14 @@ lms_project/
 #### CRUD пользователей
 | Команда | Описание | Права |
 |---------|----------|-------|
-| `GET /api/auth/users/` | Список всех пользователей | Только авторизованные |
-| `GET /api/auth/users/{id}/` | Получение пользователя по ID | Только авторизованные |
-| `PUT /api/auth/users/{id}/` | Полное обновление пользователя | Только авторизованные |
-| `PATCH /api/auth/users/{id}/` | Частичное обновление пользователя | Только авторизованные |
-| `DELETE /api/auth/users/{id}/` | Удаление пользователя | Только авторизованные |                                            |
+| `GET /api/auth/users/` | Список всех пользователей | Только владелец или модератор |
+| `GET /api/auth/users/{id}/` | Получение пользователя по ID | Только владелец или модератор |
+| `PUT /api/auth/users/{id}/` | Полное обновление пользователя | Только владелец или модератор |
+| `PATCH /api/auth/users/{id}/` | Частичное обновление пользователя | Только владелец или модератор |
+| `DELETE /api/auth/users/{id}/` | Удаление пользователя | Только владелец или модератор |                                            |
 
 Все остальные эндпоинт API закрыты авторизацией (`IsAuthenticated` по умолчанию).
+
 ###  Платежи (С фильтрацией и сортировкой)
 | Команда | Описание |
 |-------|----------|
@@ -117,7 +154,8 @@ lms_project/
 | Действие | Права |
 |----------|-------|
 | `list`, `retrieve` | Любой авторизованный пользователь |
-| `create`, `destroy` | Любой авторизованный, кроме модератора |
+| `create` | Любой авторизованный, кроме модератора |
+| `destroy` | Только владелец объекта |
 | `update`, `partial_update` | Модератор **или** владелец курса |
 
 #### Права на уроки (Generic Views)
@@ -143,8 +181,21 @@ lms_project/
 
 ##  🧪 Тестирование
 ###  Проект покрыт тестами. Для запуска:
+#### Все 38 тестов проходят успешно
+
 ```bash
 python manage.py test
+```
+```bash
+Покрытие тестов:
+- JWT-авторизация (получение и обновление токенов)
+- Регистрация пользователей (успех, дубликат email, несовпадение паролей)
+- CRUD пользователей и права доступа
+- Права модератора (создание, обновление, удаление курсов/уроков)
+- Права владельца (обновление и удаление только своих объектов)
+- Вложенные сериализаторы (lessons_count, список уроков)
+- Фильтрация и сортировка платежей
+- Бонусное задание: свой/чужой профиль с разной глубиной данных
 ```
 
 ## 👨‍💻 Автор
