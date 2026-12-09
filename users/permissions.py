@@ -1,3 +1,4 @@
+from rest_framework import permissions
 from rest_framework.permissions import BasePermission
 
 
@@ -19,12 +20,16 @@ class IsOwner(BasePermission):
 
 
 class IsOwnerOrModerator(BasePermission):
-    """Модератор ИЛИ владелец объекта"""
+    """Модератор ИЛИ владелец объекта. Просмотр доступен любому авторизованному."""
 
     def has_permission(self, request, view):
         return request.user.is_authenticated
 
     def has_object_permission(self, request, view, obj):
+        # Просмотр профиля — любому авторизованному пользователю
+        if request.method in permissions.SAFE_METHODS:
+            return True
+        # Редактирование — модератор или владелец
         if request.user.groups.filter(name='moderators').exists():
             return True
         if hasattr(obj, 'owner'):

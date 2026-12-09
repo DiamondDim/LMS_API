@@ -54,3 +54,10 @@ class UserSerializer(serializers.ModelSerializer):
     class Meta:
         model = User
         fields = ['id', 'email', 'phone', 'city', 'avatar', 'payments']
+
+
+class UserPublicSerializer(serializers.ModelSerializer):
+    """Сериализатор для просмотра чужого профиля (без истории платежей)"""
+    class Meta:
+        model = User
+        fields = ['id', 'email', 'phone', 'city', 'avatar']

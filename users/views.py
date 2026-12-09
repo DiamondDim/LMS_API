@@ -3,7 +3,8 @@ from rest_framework.permissions import IsAuthenticated, AllowAny
 from django_filters.rest_framework import DjangoFilterBackend
 from rest_framework.filters import OrderingFilter
 from .models import User, Payment
-from .serializers import UserSerializer, PaymentSerializer, UserRegistrationSerializer
+from .serializers import UserSerializer, PaymentSerializer, UserRegistrationSerializer, UserPublicSerializer
+from .permissions import IsOwnerOrModerator
 
 
 class UserRegistrationView(generics.CreateAPIView):
@@ -25,12 +26,16 @@ class UserViewSet(mixins.ListModelMixin,
 
 
 class UserProfileRetrieveUpdateAPIView(generics.RetrieveUpdateAPIView):
-    """Только текущий пользователь может видеть и менять свой профиль"""
+    """Просмотр любого профиля, редактирование только своего"""
+    queryset = User.objects.all()
     serializer_class = UserSerializer
-    permission_classes = [IsAuthenticated]
+    permission_classes = [IsAuthenticated, IsOwnerOrModerator]
 
-    def get_object(self):
-        return self.request.user
+    def get_serializer_class(self):
+        obj = self.get_object()
+        if obj == self.request.user:
+            return UserSerializer
+        return UserPublicSerializer
 
 
 class PaymentListAPIView(generics.ListAPIView):
