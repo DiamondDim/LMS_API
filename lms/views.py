@@ -13,7 +13,7 @@ class CourseViewSet(viewsets.ModelViewSet):
         if self.action == 'create':
             self.permission_classes = [IsAuthenticated, ~IsModerator]
         elif self.action == 'destroy':
-            self.permission_classes = [IsAuthenticated, ~IsModerator]
+            self.permission_classes = [IsAuthenticated, IsOwner]
         elif self.action in ['update', 'partial_update']:
             self.permission_classes = [IsAuthenticated, IsModerator | IsOwner]
         else:  # list, retrieve
@@ -41,7 +41,7 @@ class LessonListCreateAPIView(generics.ListCreateAPIView):
 
 
 class LessonRetrieveUpdateDestroyAPIView(generics.RetrieveUpdateDestroyAPIView):
-    """Получение, обновление и удаление конкретного урока"""
+    """Получение, обновления и удаление конкретного урока"""
     queryset = Lesson.objects.all()
     serializer_class = LessonSerializer
 
@@ -49,7 +49,7 @@ class LessonRetrieveUpdateDestroyAPIView(generics.RetrieveUpdateDestroyAPIView):
         if self.request.method in ['PUT', 'PATCH']:
             self.permission_classes = [IsAuthenticated, IsModerator | IsOwner]
         elif self.request.method == 'DELETE':
-            self.permission_classes = [IsAuthenticated, ~IsModerator]
+            self.permission_classes = [IsAuthenticated, IsOwner]
         else:  # GET
             self.permission_classes = [IsAuthenticated]
         return [permission() for permission in self.permission_classes]

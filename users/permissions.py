@@ -34,4 +34,4 @@ class IsOwnerOrModerator(BasePermission):
             return True
         if hasattr(obj, 'owner'):
             return obj.owner == request.user
-        return False
+        return obj == request.user

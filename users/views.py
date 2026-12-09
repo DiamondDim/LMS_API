@@ -22,7 +22,13 @@ class UserViewSet(mixins.ListModelMixin,
     """CRUD для пользователей (регистрация через отдельный эндпоинт /auth/register/)"""
     queryset = User.objects.all()
     serializer_class = UserSerializer
-    permission_classes = [IsAuthenticated]
+
+    def get_permissions(self):
+        if self.action in ['update', 'partial_update', 'destroy']:
+            self.permission_classes = [IsAuthenticated, IsOwnerOrModerator]
+        else:  # list, retrieve
+            self.permission_classes = [IsAuthenticated]
+        return [permission() for permission in self.permission_classes]
 
 
 class UserProfileRetrieveUpdateAPIView(generics.RetrieveUpdateAPIView):
