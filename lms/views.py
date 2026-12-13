@@ -47,7 +47,7 @@ class LessonRetrieveUpdateDestroyAPIView(generics.RetrieveUpdateDestroyAPIView):
 
     def get_permissions(self):
         if self.request.method in ['PUT', 'PATCH']:
-            self.permission_classes = [IsAuthenticated, IsModerator | IsOwner]
+            self.permission_classes = [IsAuthenticated,  IsOwner | IsModerator]
         elif self.request.method == 'DELETE':
             self.permission_classes = [IsAuthenticated, IsOwner]
         else:  # GET
