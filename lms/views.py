@@ -10,6 +10,7 @@ from rest_framework.response import Response
 from rest_framework import status
 from django.shortcuts import get_object_or_404
 from .services import YooKassaService
+import requests
 
 
 @extend_schema_view(
@@ -228,3 +229,47 @@ class CoursePaymentView(APIView):
             'status': session.get('status', 'pending'),
             'amount': amount_str,
         }, status=status.HTTP_201_CREATED)
+
+
+class YookassaPaymentStatusView(APIView):
+    """
+    Эндпоинт для проверки статуса платежа ЮKassa.
+    GET /api/yookassa/payments/{payment_id}/status/
+    """
+
+    def get(self, request, *args, **kwargs):
+        """
+        Возвращает статус платежа по ID сессии ЮKassa.
+
+        :param request: HTTP-запрос с payment_id в URL
+        :return: Response со статусом платежа
+        """
+        payment_id = kwargs.get('payment_id')
+        service = YooKassaService()
+
+        try:
+            session = service.retrieve_session(session_id=payment_id)
+        except requests.HTTPError as e:
+            return Response(
+                {'error': f'Ошибка при получении статуса платежа: {str(e)}'},
+                status=status.HTTP_404_NOT_FOUND,
+            )
+
+        # Обновляем статус в нашей модели, если платёж существует
+        try:
+            yookassa_payment = YookassaPayment.objects.get(
+                yookassa_payment_id=payment_id
+            )
+            yookassa_payment.yookassa_status = session.get('status', yookassa_payment.yookassa_status)
+            yookassa_payment.save(update_fields=['yookassa_status'])
+        except YookassaPayment.DoesNotExist:
+            pass
+
+        return Response({
+            'payment_id': payment_id,
+            'status': session.get('status'),
+            'paid': session.get('paid', False),
+            'amount': session.get('amount', {}).get('value'),
+            'currency': session.get('amount', {}).get('currency', 'RUB'),
+            'confirmation_url': session.get('confirmation', {}).get('confirmation_url'),
+        })
