@@ -211,7 +211,7 @@ class CoursePaymentView(APIView):
             customer_email=user.email if user.is_authenticated else None,
         )
         session_id = session['id']
-        payment_url = session.get('confirmation_url') or session.get('url')
+        payment_url = session.get('confirmation', {}).get('confirmation_url') or session.get('url')
 
         # 4. Сохраняем в нашу модель
         yookassa_payment = YookassaPayment.objects.create(

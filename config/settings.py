@@ -12,7 +12,13 @@ https://docs.djangoproject.com/en/6.1/ref/settings/
 
 from pathlib import Path
 from datetime import timedelta
+from dotenv import load_dotenv
 import os
+
+
+# Загрузка переменных из .env
+load_dotenv()
+
 
 # Build paths inside the project like this: BASE_DIR / 'subdir'.
 BASE_DIR = Path(__file__).resolve().parent.parent
@@ -185,4 +191,12 @@ SPECTACULAR_SETTINGS = {
     'SERVE_INCLUDE_SCHEMA': False,
     # Кастомные настройки можно добавить здесь
 }
+# ==========================================
+
+# ==========================================
+# Настройки ЮKaссa (Задание 32.2)
+# ==========================================
+YOOKASSA_SHOP_ID = os.getenv('YOOKASSA_SHOP_ID', '')
+YOOKASSA_SECRET_KEY = os.getenv('YOOKASSA_SECRET_KEY', '')
+YOOKASSA_API_BASE_URL = os.getenv('YOOKASSA_API_BASE_URL', 'https://api.yookassa.ru/v3')
 # ==========================================
