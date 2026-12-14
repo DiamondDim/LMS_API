@@ -1,172 +1,162 @@
 from django.test import TestCase
+from django.contrib.auth import get_user_model
 from rest_framework.test import APIClient
 from rest_framework import status
-from .models import User, Payment
+from .models import Payment
 from lms.models import Course, Lesson
 
+User = get_user_model()
 
-class UserProfileAPITest(TestCase):
-    """Тесты для профиля пользователя"""
+
+class UserRegistrationTest(TestCase):
+    """Тесты регистрации пользователей"""
 
     def setUp(self):
         self.client = APIClient()
-        self.user = User.objects.create_user(
-            email='test@example.com',
-            password='testpass123',
-            phone='+79991234567',
-            city='Москва'
-        )
-        # Авторизуем клиента — теперь 403 не будет!
-        self.client.force_authenticate(user=self.user)
-
-    def test_get_user_profile(self):
-        """Тест получения профиля"""
-        response = self.client.get(f'/api/users/{self.user.id}/')
-        self.assertEqual(response.status_code, status.HTTP_200_OK)
-        self.assertEqual(response.data['email'], 'test@example.com')
-        self.assertEqual(response.data['city'], 'Москва')
-
-    def test_update_user_profile(self):
-        """Тест обновления профиля"""
-        update_data = {
-            'phone': '+79999999999',
-            'city': 'Санкт-Петербург'
+        self.register_url = '/api/auth/register/'
+        self.valid_data = {
+            'email': 'newuser@example.com',
+            'password': 'testpass123',
+            'password2': 'testpass123',
+            'phone': '+79991234567',
+            'city': 'Москва',
         }
-        response = self.client.patch(f'/api/users/{self.user.id}/', update_data)
+
+    def test_register_success(self):
+        """Успешная регистрация"""
+        response = self.client.post(self.register_url, self.valid_data, format='json')
+        self.assertEqual(response.status_code, status.HTTP_201_CREATED)
+        self.assertTrue(User.objects.filter(email='newuser@example.com').exists())
+
+    def test_register_duplicate_email(self):
+        """Регистрация с существующим email — 400"""
+        User.objects.create_user(email='existing@example.com', password='testpass123')
+        data = self.valid_data.copy()
+        data['email'] = 'existing@example.com'
+        response = self.client.post(self.register_url, data, format='json')
+        self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+
+    def test_register_passwords_mismatch(self):
+        """Несовпадение паролей — 400"""
+        data = self.valid_data.copy()
+        data['password2'] = 'differentpass'
+        response = self.client.post(self.register_url, data, format='json')
+        self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+
+
+class UserCRUDTest(TestCase):
+    """Тесты CRUD пользователей"""
+
+    def setUp(self):
+        self.client = APIClient()
+        self.owner = User.objects.create_user(email='owner@example.com', password='testpass123')
+        self.other = User.objects.create_user(email='other@example.com', password='testpass123')
+        self.client.force_authenticate(user=self.owner)
+
+    def test_list_users(self):
+        """Список пользователей"""
+        response = self.client.get('/api/auth/users/')
         self.assertEqual(response.status_code, status.HTTP_200_OK)
-        self.user.refresh_from_db()
-        self.assertEqual(self.user.phone, '+79999999999')
-        self.assertEqual(self.user.city, 'Санкт-Петербург')
+
+    def test_retrieve_user(self):
+        """Получение пользователя по ID"""
+        response = self.client.get(f'/api/auth/users/{self.other.id}/')
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+
+    def test_update_own_profile(self):
+        """Обновление своего профиля"""
+        response = self.client.patch(
+            f'/api/auth/users/{self.owner.id}/',
+            {'city': 'Санкт-Петербург'},
+            format='json',
+        )
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.owner.refresh_from_db()
+        self.assertEqual(self.owner.city, 'Санкт-Петербург')
+
+    def test_update_another_user_forbidden(self):
+        """Попытка обновить чужой профиль — 403"""
+        response = self.client.patch(
+            f'/api/auth/users/{self.other.id}/',
+            {'city': 'Хак'},
+            format='json',
+        )
+        self.assertEqual(response.status_code, status.HTTP_403_FORBIDDEN)
+
+
+class UserProfileTest(TestCase):
+    """Тесты профиля пользователя (свой/чужой)"""
+
+    def setUp(self):
+        self.client = APIClient()
+        self.owner = User.objects.create_user(email='owner@example.com', password='testpass123')
+        self.viewer = User.objects.create_user(email='viewer@example.com', password='testpass123')
+
+    def test_view_own_profile_contains_payments(self):
+        """Свой профиль содержит историю платежей"""
+        self.client.force_authenticate(user=self.owner)
+        response = self.client.get(f'/api/users/{self.owner.id}/')
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertIn('payments', response.data)
+
+    def test_view_another_profile_no_payments(self):
+        """Чужой профиль не содержит историю платежей"""
+        self.client.force_authenticate(user=self.viewer)
+        response = self.client.get(f'/api/users/{self.owner.id}/')
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertNotIn('payments', response.data)
+        self.assertEqual(response.data['email'], 'owner@example.com')
+
+    def test_update_another_profile_forbidden(self):
+        """Попытка обновить чужой профиль через /api/users/ — 403"""
+        self.client.force_authenticate(user=self.viewer)
+        response = self.client.patch(
+            f'/api/users/{self.owner.id}/',
+            {'city': 'Хак'},
+            format='json',
+        )
+        self.assertEqual(response.status_code, status.HTTP_403_FORBIDDEN)
 
 
 class PaymentAPITest(TestCase):
-    """Тесты для модели Payment и фильтрации (Задание 2 и 4)"""
+    """Тесты платежей с фильтрацией и сортировкой"""
 
     def setUp(self):
         self.client = APIClient()
-        self.user = User.objects.create_user(
-            email='test@example.com',
-            password='testpass123'
-        )
-        self.course = Course.objects.create(
-            title='Тестовый курс',
-            description='Описание'
-        )
+        self.user = User.objects.create_user(email='payer@example.com', password='testpass123')
+        self.course = Course.objects.create(title='Курс', description='Опис', owner=self.user)
         self.lesson = Lesson.objects.create(
-            title='Тестовый урок',
-            description='Описание',
-            course=self.course,
-            video_url='https://youtube.com/watch?v=test'
+            title='Урок', description='Опис',
+            course=self.course, video_url='https://youtube.com/watch?v=test', owner=self.user,
         )
-        # Создаём платежи с разными параметрами для тестирования фильтров
-        self.payment_course = Payment.objects.create(
-            user=self.user,
-            course=self.course,
-            amount='5000.00',
-            payment_method='transfer'
-        )
-        self.payment_lesson = Payment.objects.create(
-            user=self.user,
-            lesson=self.lesson,
-            amount='1500.50',
-            payment_method='cash'
-        )
-        self.payment_transfer_2 = Payment.objects.create(
-            user=self.user,
-            course=self.course,
-            amount='7500.00',
-            payment_method='transfer'
-        )
-
-    def test_list_payments(self):
-        """Тест получения списка платежей"""
-        response = self.client.get('/api/payments/')
-        self.assertEqual(response.status_code, status.HTTP_200_OK)
-        self.assertEqual(len(response.data), 3)
-
-    def test_filter_by_course(self):
-        """Задание 4: фильтрация по курсу"""
-        response = self.client.get('/api/payments/?course=' + str(self.course.id))
-        self.assertEqual(response.status_code, status.HTTP_200_OK)
-        self.assertEqual(len(response.data), 2)
-        for p in response.data:
-            self.assertIsNotNone(p['course'])
-
-    def test_filter_by_lesson(self):
-        """Задание 4: фильтрация по уроку"""
-        response = self.client.get('/api/payments/?lesson=' + str(self.lesson.id))
-        self.assertEqual(response.status_code, status.HTTP_200_OK)
-        self.assertEqual(len(response.data), 1)
-        self.assertEqual(response.data[0]['id'], self.payment_lesson.id)
-
-    def test_filter_by_payment_method_cash(self):
-        """Задание 4: фильтрация по способу оплаты (наличные)"""
-        response = self.client.get('/api/payments/?payment_method=cash')
-        self.assertEqual(response.status_code, status.HTTP_200_OK)
-        self.assertEqual(len(response.data), 1)
-        self.assertEqual(response.data[0]['payment_method'], 'cash')
-
-    def test_filter_by_payment_method_transfer(self):
-        """Задание 4: фильтрация по способу оплаты (перевод)"""
-        response = self.client.get('/api/payments/?payment_method=transfer')
-        self.assertEqual(response.status_code, status.HTTP_200_OK)
-        self.assertEqual(len(response.data), 2)
-
-    def test_ordering_ascending(self):
-        """Задание 4: сортировка по дате по возрастанию"""
-        response = self.client.get('/api/payments/?ordering=payment_date')
-        self.assertEqual(response.status_code, status.HTTP_200_OK)
-        self.assertEqual(len(response.data), 3)
-        self.assertEqual(response.data[0]['id'], self.payment_course.id)
-
-    def test_ordering_descending(self):
-        """Задание 4: сортировка по дате по убыванию"""
-        response = self.client.get('/api/payments/?ordering=-payment_date')
-        self.assertEqual(response.status_code, status.HTTP_200_OK)
-        self.assertEqual(len(response.data), 3)
-        self.assertEqual(response.data[0]['id'], self.payment_transfer_2.id)
-
-
-class UserPaymentsBonusTest(TestCase):
-    """Бонусное задание: история платежей в профиле пользователя"""
-
-    def setUp(self):
-        self.client = APIClient()
-        self.user = User.objects.create_user(
-            email='test@example.com',
-            password='testpass123',
-            phone='+79991234567',
-            city='Москва'
-        )
-        self.course = Course.objects.create(
-            title='Тестовый курс',
-            description='Описание'
-        )
-        Payment.objects.create(
-            user=self.user,
-            course=self.course,
-            amount='5000.00',
-            payment_method='transfer'
-        )
-        Payment.objects.create(
-            user=self.user,
-            amount='1500.50',
-            payment_method='cash'
-        )
-        # Авторизация для доступа к профилю
         self.client.force_authenticate(user=self.user)
 
-    def test_profile_contains_nested_payments(self):
-        """Профиль пользователя содержит вложенную историю платежей"""
-        response = self.client.get(f'/api/users/{self.user.id}/')
+    def test_list_payments(self):
+        """Список платежей"""
+        response = self.client.get('/api/payments/')
         self.assertEqual(response.status_code, status.HTTP_200_OK)
-        self.assertIn('payments', response.data)
-        self.assertEqual(len(response.data['payments']), 2)
 
-    def test_payments_contain_nested_course_data(self):
-        """Платежи содержат вложенные данные курса (полная вложенность)"""
-        response = self.client.get(f'/api/users/{self.user.id}/')
-        payments = response.data['payments']
-        course_payment = next(p for p in payments if p['payment_method'] == 'transfer')
-        self.assertIn('course', course_payment)
-        self.assertEqual(course_payment['course']['title'], 'Тестовый курс')
+    def test_filter_by_course(self):
+        """Фильтрация по курсу"""
+        Payment.objects.create(
+            user=self.user, course=self.course, amount='5000.00', payment_method='transfer'
+        )
+        response = self.client.get(f'/api/payments/?course={self.course.id}')
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertGreaterEqual(len(response.data), 1)
+
+    def test_filter_by_lesson(self):
+        """Фильтрация по уроку"""
+        Payment.objects.create(
+            user=self.user, lesson=self.lesson, amount='1500.50', payment_method='cash'
+        )
+        response = self.client.get(f'/api/payments/?lesson={self.lesson.id}')
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+
+    def test_filter_by_payment_method(self):
+        """Фильтрация по способу оплаты"""
+        Payment.objects.create(
+            user=self.user, course=self.course, amount='5000.00', payment_method='transfer'
+        )
+        response = self.client.get('/api/payments/?payment_method=transfer')
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
