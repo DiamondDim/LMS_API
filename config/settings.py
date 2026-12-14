@@ -44,6 +44,7 @@ INSTALLED_APPS = [
     'rest_framework',
     'django_filters',
     'rest_framework_simplejwt',
+    'corsheaders',  # CORS для кросс-доменных запросов (Задание 32.2)
 
     # Наши локальные приложения
     'users',
@@ -52,6 +53,7 @@ INSTALLED_APPS = [
 
 MIDDLEWARE = [
     'django.middleware.security.SecurityMiddleware',
+    'corsheaders.middleware.CorsMiddleware',  # CORS должен быть выше CommonMiddleware
     'django.contrib.sessions.middleware.SessionMiddleware',
     'django.middleware.common.CommonMiddleware',
     'django.middleware.csrf.CsrfViewMiddleware',
@@ -161,4 +163,12 @@ SIMPLE_JWT = {
     'ROTATE_REFRESH_TOKENS': True,
 }
 
-
+# ==========================================
+# CORS настройки
+# ==========================================
+CORS_ALLOWED_ORIGINS = [
+    'http://localhost:3000',  # адрес фронтенд-сервера (React/Vue и т.д.)
+    'http://127.0.0.1:3000',
+]
+CORS_ALLOW_ALL_ORIGINS = False  # разрешаем только указанные источники
+# ==========================================
