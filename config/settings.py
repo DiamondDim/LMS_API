@@ -44,7 +44,8 @@ INSTALLED_APPS = [
     'rest_framework',
     'django_filters',
     'rest_framework_simplejwt',
-    'corsheaders',  # CORS для кросс-доменных запросов (Задание 32.2)
+    'corsheaders',  # CORS для кросс-доменных запросов
+    'drf_spectacular',  # Документация API
 
     # Наши локальные приложения
     'users',
@@ -155,6 +156,7 @@ REST_FRAMEWORK = {
         'django_filters.rest_framework.DjangoFilterBackend',
         'rest_framework.filters.OrderingFilter',
     ),
+    'DEFAULT_SCHEMA_CLASS': 'drf_spectacular.openapi.AutoSchema',
 }
 
 SIMPLE_JWT = {
@@ -171,4 +173,16 @@ CORS_ALLOWED_ORIGINS = [
     'http://127.0.0.1:3000',
 ]
 CORS_ALLOW_ALL_ORIGINS = False  # разрешаем только указанные источники
+# ==========================================
+
+# ==========================================
+# Настройки drf-spectacular
+# ==========================================
+SPECTACULAR_SETTINGS = {
+    'TITLE': 'LMS API',
+    'DESCRIPTION': 'Бэкенд-сервер для платформы онлайн-обучения (LMS)',
+    'VERSION': '1.0.0',
+    'SERVE_INCLUDE_SCHEMA': False,
+    # Кастомные настройки можно добавить здесь
+}
 # ==========================================
