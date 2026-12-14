@@ -8,16 +8,17 @@ class LessonSerializer(serializers.ModelSerializer):
     Сериализатор модели Lesson.
     Поле video_url проходит валидацию через YouTubeValidator.
     """
+    video_url = serializers.URLField(validators=[YouTubeValidator()])
+
     class Meta:
         model = Lesson
         fields = ['id', 'title', 'description', 'preview', 'video_url', 'course']
-        validators = [YouTubeValidator(field='video_url')]
 
 
 class CourseSerializer(serializers.ModelSerializer):
     """
     Сериализатор модели Course.
-    Содержит количество уроков и вложенный список уроков.
+    Содержит количество уроков, вложенный список уроков и признак подписки.
     """
     # Задание 1: количество уроков
     lessons_count = serializers.SerializerMethodField()

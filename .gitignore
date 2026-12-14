@@ -57,6 +57,9 @@ media/
 staticfiles/
 /courses_previews/
 /lessons_previews/
+/htmlcov/
+/.coverage
+/coverage.txt
 
 # ==========================================
 # Логи и кэш
