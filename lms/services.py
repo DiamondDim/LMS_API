@@ -4,7 +4,7 @@ from django.conf import settings
 
 class YooKassaService:
     """
-    Сервис для взаимодействия с API ЮKassa (тестовый режим).
+    Сервис для взаимодействия с API ЮKaссa (тестовый режим).
 
     Аутентификация: Basic Auth с shop_id:secret_key тестового магазина.
     Все методы возвращают JSON-ответ от API или выбрасывают исключение при ошибке.
@@ -18,7 +18,7 @@ class YooKassaService:
 
     def create_product(self, name: str, description: str = '') -> dict:
         """
-        Создаёт продукт в ЮKassa.
+        Создаёт продукт в ЮKaссa.
 
         :param name: Название продукта (например, название курса)
         :param description: Описание продукта
@@ -35,10 +35,10 @@ class YooKassaService:
 
     def create_price(self, amount: str, product_id: str, currency: str = 'RUB') -> dict:
         """
-        Создаёт цену для продукта в ЮKassa.
+        Создаёт цену для продукта в ЮKaссa.
 
         :param amount: Сумма в формате '12345.67' (рубли.копейки, копеек не более 99)
-        :param product_id: ID продукта в ЮKassa
+        :param product_id: ID продукта в ЮKaссa
         :param currency: Валюта (по умолчанию RUB)
         :return: JSON-ответ с данными созданной цены (включает id)
         """
@@ -56,9 +56,9 @@ class YooKassaService:
 
     def create_checkout_session(self, price_id: str, success_url: str, customer_email: str = None) -> dict:
         """
-        Создаёт сессию Checkout для оплаты в ЮKassa.
+        Создаёт сессию Checkout для оплаты в ЮKaссa.
 
-        :param price_id: ID цены в ЮKassa
+        :param price_id: ID цены в ЮKaссa
         :param success_url: URL перенаправления после успешной оплаты
         :param customer_email: Email покупателя (опционально)
         :return: JSON-ответ с данными сессии (включает id и confirmation_url)
@@ -78,7 +78,7 @@ class YooKassaService:
         """
         Возвращает данные сессии Checkout по её идентификатору (доп. задание).
 
-        :param session_id: ID сессии в ЮKassa
+        :param session_id: ID сессии в ЮKaссa
         :return: JSON-ответ с данными сессии (включает статус)
         """
         url = f'{self.base_url}/checkout/sessions/{session_id}'
