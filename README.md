@@ -238,9 +238,10 @@ lms_project/
 - ✅ Создание продукта, цены и сессии оплаты (аналоги Stripe API)|
 - ✅ Легальную работу на территории РФ|
 
+**Полезные ссылки:**
+- 📘 [Официальная документация ЮKassa API](https://yookassa.ru/developers/api)
+- 🧪 [Тестирование и тестовые карты](https://yookassa.ru/developers/payment-acceptance/testing-and-going-live/testing#test-bank-card-success)
 
-- 📘 Официальная документация ЮKaссa API
-- 🧪 Тестирование и тестовые карты
 #### Тестовые карты ЮKaссa:
 
 | Карта               | Сценарий              |
