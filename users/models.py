@@ -78,3 +78,30 @@ class Payment(models.Model):
 
     def __str__(self):
         return f"Платеж от {self.user.email} на сумму {self.amount}"
+
+
+class Subscription(models.Model):
+    """
+    Модель подписки пользователя на обновления курса.
+    Гарантирует уникальность пары пользователь + курс.
+    """
+    user = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.CASCADE,
+        related_name='subscriptions',
+        verbose_name='Пользователь'
+    )
+    course = models.ForeignKey(
+        'lms.Course',
+        on_delete=models.CASCADE,
+        related_name='subscriptions',
+        verbose_name='Курс'
+    )
+
+    class Meta:
+        verbose_name = 'Подписка'
+        verbose_name_plural = 'Подписки'
+        unique_together = ('user', 'course')
+
+    def __str__(self):
+        return f"Подписка {self.user.email} на курс {self.course.title}"
