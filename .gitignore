@@ -59,7 +59,6 @@ staticfiles/
 /lessons_previews/
 /htmlcov/
 /.coverage
-/coverage.txt
 
 # ==========================================
 # Логи и кэш
