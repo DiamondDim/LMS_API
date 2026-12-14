@@ -1,10 +1,15 @@
 from rest_framework import viewsets, generics
 from rest_framework.permissions import IsAuthenticated
 from drf_spectacular.utils import extend_schema, extend_schema_view, OpenApiParameter, OpenApiTypes, OpenApiResponse
-from .models import Course, Lesson
+from .models import Course, Lesson, YookassaPayment
 from .serializers import CourseSerializer, LessonSerializer
 from users.permissions import IsModerator, IsOwner
 from .paginators import CourseLessonPagination
+from rest_framework.views import APIView
+from rest_framework.response import Response
+from rest_framework import status
+from django.shortcuts import get_object_or_404
+from .services import YooKassaService
 
 
 @extend_schema_view(
@@ -160,3 +165,66 @@ class LessonRetrieveUpdateDestroyAPIView(generics.RetrieveUpdateDestroyAPIView):
         else:  # GET
             self.permission_classes = [IsAuthenticated]
         return [permission() for permission in self.permission_classes]
+
+
+class CoursePaymentView(APIView):
+    """
+    Эндпоинт для оплаты курса через ЮKassa.
+    POST /api/courses/{id}/pay-yookassa/
+    Создаёт продукт, цену и сессию Checkout в ЮKassa, сохраняет ссылку в модель YookassaPayment.
+    """
+
+    def post(self, request, *args, **kwargs):
+        """
+        Обрабатывает запрос на оплату курса.
+
+        :param request: HTTP-запрос с course_id в URL
+        :return: Response с ссылкой на оплату или ошибкой
+        """
+        user = request.user
+        course_id = kwargs.get('id') or kwargs.get('pk')
+        course = get_object_or_404(Course, id=course_id)
+
+        service = YooKassaService()
+
+        # 1. Создаём продукт в ЮKassa
+        product = service.create_product(
+            name=course.title,
+            description=course.description or ''
+        )
+        product_id = product['id']
+
+        # 2. Создаём цену (сумма в формате '12345.67')
+        amount_str = str(course.price) if hasattr(course, 'price') else '1000.00'
+        price = service.create_price(
+            amount=amount_str,
+            product_id=product_id,
+        )
+        price_id = price['id']
+
+        # 3. Создаём сессию Checkout
+        success_url = request.build_absolute_uri(f'/api/courses/{course.id}/payment-success/')
+        session = service.create_checkout_session(
+            price_id=price_id,
+            success_url=success_url,
+            customer_email=user.email if user.is_authenticated else None,
+        )
+        session_id = session['id']
+        payment_url = session.get('confirmation_url') or session.get('url')
+
+        # 4. Сохраняем в нашу модель
+        yookassa_payment = YookassaPayment.objects.create(
+            user=user if user.is_authenticated else None,
+            course=course,
+            yookassa_payment_id=session_id,
+            yookassa_payment_url=payment_url,
+            yookassa_status=session.get('status', 'pending'),
+            amount=amount_str,
+        )
+
+        return Response({
+            'payment_url': payment_url,
+            'payment_id': session_id,
+            'status': session.get('status', 'pending'),
+            'amount': amount_str,
+        }, status=status.HTTP_201_CREATED)
