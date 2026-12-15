@@ -1,14 +1,14 @@
 from rest_framework import viewsets, generics
 from rest_framework.permissions import IsAuthenticated
+from rest_framework.views import APIView
+from rest_framework.response import Response
+from rest_framework import status
+from django.shortcuts import get_object_or_404
 from drf_spectacular.utils import extend_schema, extend_schema_view, OpenApiParameter, OpenApiTypes, OpenApiResponse
 from .models import Course, Lesson, YookassaPayment
 from .serializers import CourseSerializer, LessonSerializer
 from users.permissions import IsModerator, IsOwner
 from .paginators import CourseLessonPagination
-from rest_framework.views import APIView
-from rest_framework.response import Response
-from rest_framework import status
-from django.shortcuts import get_object_or_404
 from .services import YooKassaService
 import requests
 
@@ -170,11 +170,15 @@ class LessonRetrieveUpdateDestroyAPIView(generics.RetrieveUpdateDestroyAPIView):
 
 class CoursePaymentView(APIView):
     """
-    Эндпоинт для оплаты курса через ЮKassa.
+    Эндпоинт для оплаты курса через ЮKaссa.
     POST /api/courses/{id}/pay-yookassa/
-    Создаёт продукт, цену и сессию Checkout в ЮKassa, сохраняет ссылку в модель YookassaPayment.
+    Создаёт продукт, цену и сессию Checkout в ЮKaссa, сохраняет ссылку в модель YookassaPayment.
     """
 
+    @extend_schema(
+        request=OpenApiTypes.OBJECT,
+        responses={201: OpenApiTypes.OBJECT},
+    )
     def post(self, request, *args, **kwargs):
         """
         Обрабатывает запрос на оплату курса.
@@ -233,13 +237,16 @@ class CoursePaymentView(APIView):
 
 class YookassaPaymentStatusView(APIView):
     """
-    Эндпоинт для проверки статуса платежа ЮKassa.
+    Эндпоинт для проверки статуса платежа ЮKaссa.
     GET /api/yookassa/payments/{payment_id}/status/
     """
 
+    @extend_schema(
+        responses={200: OpenApiTypes.OBJECT},
+    )
     def get(self, request, *args, **kwargs):
         """
-        Возвращает статус платежа по ID сессии ЮKassa.
+        Возвращает статус платежа по ID сессии ЮKaссa.
 
         :param request: HTTP-запрос с payment_id в URL
         :return: Response со статусом платежа
