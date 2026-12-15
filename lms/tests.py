@@ -3,7 +3,8 @@ from django.contrib.auth import get_user_model
 from django.contrib.auth.models import Group
 from rest_framework.test import APIClient
 from rest_framework import status
-from .models import Course, Lesson
+import responses
+from .models import Course, Lesson, YookassaPayment
 
 User = get_user_model()
 
@@ -404,3 +405,222 @@ class SubscriptionTest(BaseAPITest):
         self.assertEqual(response.status_code, status.HTTP_200_OK)
         self.assertIn('is_subscribed', response.data)
         self.assertFalse(response.data['is_subscribed'])
+
+
+class YooKassaServiceTest(TestCase):
+    """Тесты сервисных функций ЮKaссa с моками HTTP-запросов"""
+
+    def setUp(self):
+        self.user = User.objects.create_user(email='yookassa@example.com', password='testpass123')
+        self.course = Course.objects.create(title='Курс для оплаты', description='Описание', owner=self.user)
+
+    @responses.activate
+    def test_create_product_success(self):
+        """Создание продукта в ЮKaссa — успешный ответ."""
+        responses.add(
+            responses.POST,
+            'https://api.yookassa.ru/v3/products',
+            json={'id': 'prod_123', 'name': 'Тестовый курс', 'description': 'Описание'},
+            status=200,
+        )
+        from lms.services import YooKassaService
+        service = YooKassaService()
+        service.shop_id = 'test_shop'
+        service.secret_key = 'test_secret'
+        service.base_url = 'https://api.yookassa.ru/v3'
+        service.auth = ('test_shop', 'test_secret')
+
+        result = service.create_product(name='Тестовый курс', description='Описание')
+        self.assertEqual(result['id'], 'prod_123')
+        self.assertEqual(result['name'], 'Тестовый курс')
+
+    @responses.activate
+    def test_create_price_success(self):
+        """Создание цены в ЮKaссa — успешный ответ."""
+        responses.add(
+            responses.POST,
+            'https://api.yookassa.ru/v3/prices',
+            json={'id': 'price_123', 'amount': {'value': '1000.00', 'currency': 'RUB'}, 'product_id': 'prod_123'},
+            status=200,
+        )
+        from lms.services import YooKassaService
+        service = YooKassaService()
+        service.shop_id = 'test_shop'
+        service.secret_key = 'test_secret'
+        service.base_url = 'https://api.yookassa.ru/v3'
+        service.auth = ('test_shop', 'test_secret')
+
+        result = service.create_price(amount='1000.00', product_id='prod_123')
+        self.assertEqual(result['id'], 'price_123')
+        self.assertEqual(result['amount']['value'], '1000.00')
+
+    @responses.activate
+    def test_create_checkout_session_success(self):
+        """Создание сессии Checkout в ЮKaссa — успешный ответ."""
+        responses.add(
+            responses.POST,
+            'https://api.yookassa.ru/v3/checkout/sessions',
+            json={
+                'id': 'cs_123',
+                'status': 'pending',
+                'confirmation': {'confirmation_url': 'https://yoomoney.ru/api-pages/v2/payment-confirm/epl?orderId=cs_123'},
+            },
+            status=200,
+        )
+        from lms.services import YooKassaService
+        service = YooKassaService()
+        service.shop_id = 'test_shop'
+        service.secret_key = 'test_secret'
+        service.base_url = 'https://api.yookassa.ru/v3'
+        service.auth = ('test_shop', 'test_secret')
+
+        result = service.create_checkout_session(
+            price_id='price_123',
+            success_url='https://example.com/success',
+            customer_email='user@example.com',
+        )
+        self.assertEqual(result['id'], 'cs_123')
+        self.assertEqual(result['status'], 'pending')
+
+    @responses.activate
+    def test_retrieve_session_success(self):
+        """Получение данных сессии по ID — успешный ответ."""
+        responses.add(
+            responses.GET,
+            'https://api.yookassa.ru/v3/checkout/sessions/cs_123',
+            json={
+                'id': 'cs_123',
+                'status': 'succeeded',
+                'paid': True,
+                'amount': {'value': '1000.00', 'currency': 'RUB'},
+                'confirmation': {'confirmation_url': 'https://yoomoney.ru/api-pages/v2/payment-confirm/epl?orderId=cs_123'},
+            },
+            status=200,
+        )
+        from lms.services import YooKassaService
+        service = YooKassaService()
+        service.shop_id = 'test_shop'
+        service.secret_key = 'test_secret'
+        service.base_url = 'https://api.yookassa.ru/v3'
+        service.auth = ('test_shop', 'test_secret')
+
+        result = service.retrieve_session(session_id='cs_123')
+        self.assertEqual(result['id'], 'cs_123')
+        self.assertEqual(result['status'], 'succeeded')
+        self.assertTrue(result['paid'])
+
+
+class CoursePaymentAPITest(BaseAPITest):
+    """Тесты эндпоинта оплаты курса через ЮKaссa"""
+
+    def setUp(self):
+        super().setUp()
+        self.course = Course.objects.create(title='Курс для оплаты', description='Описание', owner=self.user)
+        self.pay_url = f'/api/courses/{self.course.id}/pay-yookassa/'
+
+    @responses.activate
+    def test_pay_course_success(self):
+        """Успешная оплата курса — создание сессии и возврат ссылки."""
+        # Мокаем все три запроса к ЮKassa
+        responses.add(
+            responses.POST,
+            'https://api.yookassa.ru/v3/products',
+            json={'id': 'prod_123', 'name': 'Курс для оплаты', 'description': 'Описание'},
+            status=200,
+        )
+        responses.add(
+            responses.POST,
+            'https://api.yookassa.ru/v3/prices',
+            json={'id': 'price_123', 'amount': {'value': '1000.00', 'currency': 'RUB'}, 'product_id': 'prod_123'},
+            status=200,
+        )
+        responses.add(
+            responses.POST,
+            'https://api.yookassa.ru/v3/checkout/sessions',
+            json={
+                'id': 'cs_123',
+                'status': 'pending',
+                'confirmation': {
+                    'type': 'redirect',
+                    'confirmation_url': 'https://yoomoney.ru/api-pages/v2/payment-confirm/epl?orderId=cs_123',
+                },
+            },
+            status=200,
+        )
+        self.authenticate(self.user)
+        response = self.client_obj.post(self.pay_url, format='json')
+        self.assertEqual(response.status_code, status.HTTP_201_CREATED)
+        self.assertIn('payment_url', response.data)
+        self.assertIn('payment_id', response.data)
+        self.assertEqual(response.data['payment_id'], 'cs_123')
+        # Проверяем, что платёж сохранился в БД
+        self.assertTrue(YookassaPayment.objects.filter(yookassa_payment_id='cs_123').exists())
+
+    @responses.activate
+    def test_pay_course_unauthenticated(self):
+        """Оплата курса без авторизации — 401."""
+        responses.add(
+            responses.POST,
+            'https://api.yookassa.ru/v3/products',
+            json={'id': 'prod_123'},
+            status=200,
+        )
+        response = self.client_obj.post(self.pay_url, format='json')
+        self.assertEqual(response.status_code, status.HTTP_401_UNAUTHORIZED)
+
+
+class YookassaPaymentStatusAPITest(BaseAPITest):
+    """Тесты эндпоинта проверки статуса платежа ЮKaссa"""
+
+    def setUp(self):
+        super().setUp()
+        self.course = Course.objects.create(title='Курс для оплаты', description='Описание', owner=self.user)
+        # Создаём платёж в БД
+        self.yookassa_payment = YookassaPayment.objects.create(
+            user=self.user,
+            course=self.course,
+            yookassa_payment_id='cs_123',
+            yookassa_payment_url='https://yoomoney.ru/api-pages/v2/payment-confirm/epl?orderId=cs_123',
+            yookassa_status='pending',
+            amount='1000.00',
+        )
+        self.status_url = f'/api/yookassa/payments/cs_123/status/'
+
+    @responses.activate
+    def test_check_payment_status_success(self):
+        """Проверка статуса платежа — возврат статуса из ЮKaссa."""
+        responses.add(
+            responses.GET,
+            'https://api.yookassa.ru/v3/checkout/sessions/cs_123',
+            json={
+                'id': 'cs_123',
+                'status': 'succeeded',
+                'paid': True,
+                'amount': {'value': '1000.00', 'currency': 'RUB'},
+                'confirmation': {'confirmation_url': 'https://yoomoney.ru/api-pages/v2/payment-confirm/epl?orderId=cs_123'},
+            },
+            status=200,
+        )
+        self.authenticate(self.user)
+        response = self.client_obj.get(self.status_url, format='json')
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertEqual(response.data['payment_id'], 'cs_123')
+        self.assertEqual(response.data['status'], 'succeeded')
+        self.assertTrue(response.data['paid'])
+        # Проверяем, что статус обновился в БД
+        self.yookassa_payment.refresh_from_db()
+        self.assertEqual(self.yookassa_payment.yookassa_status, 'succeeded')
+
+    @responses.activate
+    def test_check_payment_status_not_found(self):
+        """Проверка статуса несуществующего платежа — 404."""
+        responses.add(
+            responses.GET,
+            'https://api.yookassa.ru/v3/checkout/sessions/nonexistent',
+            json={'error': 'Not found'},
+            status=404,
+        )
+        self.authenticate(self.user)
+        url = '/api/yookassa/payments/nonexistent/status/'
+        response = self.client_obj.get(url, format='json')
+        self.assertEqual(response.status_code, status.HTTP_404_NOT_FOUND)

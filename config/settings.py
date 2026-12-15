@@ -12,7 +12,13 @@ https://docs.djangoproject.com/en/6.1/ref/settings/
 
 from pathlib import Path
 from datetime import timedelta
+from dotenv import load_dotenv
 import os
+
+
+# Загрузка переменных из .env
+load_dotenv()
+
 
 # Build paths inside the project like this: BASE_DIR / 'subdir'.
 BASE_DIR = Path(__file__).resolve().parent.parent
@@ -44,6 +50,8 @@ INSTALLED_APPS = [
     'rest_framework',
     'django_filters',
     'rest_framework_simplejwt',
+    'corsheaders',  # CORS для кросс-доменных запросов
+    'drf_spectacular',  # Документация API
 
     # Наши локальные приложения
     'users',
@@ -52,6 +60,7 @@ INSTALLED_APPS = [
 
 MIDDLEWARE = [
     'django.middleware.security.SecurityMiddleware',
+    'corsheaders.middleware.CorsMiddleware',  # CORS должен быть выше CommonMiddleware
     'django.contrib.sessions.middleware.SessionMiddleware',
     'django.middleware.common.CommonMiddleware',
     'django.middleware.csrf.CsrfViewMiddleware',
@@ -153,6 +162,7 @@ REST_FRAMEWORK = {
         'django_filters.rest_framework.DjangoFilterBackend',
         'rest_framework.filters.OrderingFilter',
     ),
+    'DEFAULT_SCHEMA_CLASS': 'drf_spectacular.openapi.AutoSchema',
 }
 
 SIMPLE_JWT = {
@@ -161,4 +171,32 @@ SIMPLE_JWT = {
     'ROTATE_REFRESH_TOKENS': True,
 }
 
+# ==========================================
+# CORS настройки
+# ==========================================
+CORS_ALLOWED_ORIGINS = [
+    'http://localhost:3000',  # адрес фронтенд-сервера (React/Vue и т.д.)
+    'http://127.0.0.1:3000',
+]
+CORS_ALLOW_ALL_ORIGINS = False  # разрешаем только указанные источники
+# ==========================================
 
+# ==========================================
+# Настройки drf-spectacular
+# ==========================================
+SPECTACULAR_SETTINGS = {
+    'TITLE': 'LMS API',
+    'DESCRIPTION': 'Бэкенд-сервер для платформы онлайн-обучения (LMS)',
+    'VERSION': '1.0.0',
+    'SERVE_INCLUDE_SCHEMA': False,
+    # Кастомные настройки можно добавить здесь
+}
+# ==========================================
+
+# ==========================================
+# Настройки ЮKaссa (Задание 32.2)
+# ==========================================
+YOOKASSA_SHOP_ID = os.getenv('YOOKASSA_SHOP_ID', '')
+YOOKASSA_SECRET_KEY = os.getenv('YOOKASSA_SECRET_KEY', '')
+YOOKASSA_API_BASE_URL = os.getenv('YOOKASSA_API_BASE_URL', 'https://api.yookassa.ru/v3')
+# ==========================================
